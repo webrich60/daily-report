@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>日報マネージャ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { 
+            font-family: sans-serif; 
+            -webkit-tap-highlight-color: transparent; 
+            padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); 
+        }
+        .shadow-hard { box-shadow: 4px 4px 0px 0px rgba(15, 23, 42, 1); }
+        
+        input, select, textarea {
+            font-size: 16px !important;
+        }
+
+        header { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+        nav { padding-bottom: max(0.25rem, env(safe-area-inset-bottom)); }
+        
+        /* 休日の斜線パターン */
+        .holiday-pattern {
+            background-image: repeating-linear-gradient(45deg, #f1f5f9 25%, transparent 25%, transparent 75%, #f1f5f9 75%, #f1f5f9), repeating-linear-gradient(45deg, #f1f5f9 25%, #ffffff 25%, #ffffff 75%, #f1f5f9 75%, #f1f5f9);
+            background-position: 0 0, 10px 10px;
+            background-size: 20px 20px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+    <header class="bg-white border-b-2 border-slate-900 sticky top-0 z-50 px-4 pb-3 flex justify-between items-center">
+        <h1 class="text-lg font-black tracking-tight">日報マネージャ</h1>
+        <div class="flex gap-4">
+            <button onclick="exportCSV()" class="flex flex-col items-center gap-0.5 text-slate-700 hover:text-indigo-600">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                <span class="text-[9px] font-black">出力</span>
+            </button>
+            <button onclick="document.getElementById('csv-upload').click()" class="flex flex-col items-center gap-0.5 text-slate-700 hover:text-indigo-600">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                <span class="text-[9px] font-black">読込</span>
+            </button>
+            <button onclick="setTab('settings')" class="flex flex-col items-center gap-0.5 text-slate-700 hover:text-indigo-600">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <span class="text-[9px] font-black">設定</span>
+            </button>
+            <input type="file" id="csv-upload" accept=".csv" style="display: none;" onchange="importCSV(event)">
+        </div>
+    </header>
+
+    <main id="app-content" class="p-4 space-y-4 max-w-lg mx-auto w-full"></main>
+
+    <nav class="fixed bottom-0 w-full bg-white border-t-2 border-slate-900 flex px-1 pt-1 z-50">
+        <button onclick="setTab('daily')" id="tab-daily" class="flex-1 flex flex-col items-center gap-0.5 p-2 font-black text-indigo-600">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+            <span class="text-[10px]">今日</span>
+        </button>
+        <button onclick="setTab('history')" id="tab-history" class="flex-1 flex flex-col items-center gap-0.5 p-2 font-black text-slate-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+            <span class="text-[10px]">履歴</span>
+        </button>
+        <button onclick="setTab('analytics')" id="tab-analytics" class="flex-1 flex flex-col items-center gap-0.5 p-2 font-black text-slate-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+            <span class="text-[10px]">分析</span>
+        </button>
+    </nav>
+
+    <script>
+        let state = {
+            activeTab: 'daily',
+            currentDate: new Date().toISOString().split('T')[0],
+            categories: JSON.parse(localStorage.getItem('freelance-categories')) || ['依頼業務', 'もみツボ', 'あいのて', 'その他'],
+            reports: JSON.parse(localStorage.getItem('freelance-reports')) || {}
+        };
+
+        let myChart = null;
+
+        function initReport(date) {
+            if (!state.reports[date]) {
+                state.reports[date] = { date: date, tasks: [], condition: 1, notes: '', isHoliday: false };
+            }
+            return state.reports[date];
+        }
+
+        function saveData() {
+            localStorage.setItem('freelance-reports', JSON.stringify(state.reports));
+            localStorage.setItem('freelance-categories', JSON.stringify(state.categories));
+        }
+
+        function calcTotalMinutes(tasks) {
+            return tasks.reduce((sum, t) => sum + (parseInt(t.h) || 0) * 60 + (parseInt(t.m) || 0), 0);
+        }
+
+        function calcTotalWage(tasks) {
+            return tasks.reduce((sum, t) => sum + (parseInt(t.wage) || 0), 0);
+        }
+
+        function calcTotalSales(tasks) {
+            return tasks.reduce((sum, t) => sum + (parseInt(t.sales) || 0), 0);
+        }
+
+        function formatNumber(num) {
+            return Number(num || 0).toLocaleString();
+        }
+
+        function setTab(tab) {
+            state.activeTab = tab;
+            ['daily', 'history', 'analytics'].forEach(t => {
+                const el = document.getElementById(`tab-${t}`);
+                if(el) {
+                    if(t === tab) {
+                        el.classList.add('text-indigo-600');
+                        el.classList.remove('text-slate-400');
+                    } else {
+                        el.classList.remove('text-indigo-600');
+                        el.classList.add('text-slate-400');
+                    }
+                }
+            });
+            render();
+        }
+
+        function changeDate(e) {
+            state.currentDate = e.target.value;
+            render();
+        }
+
+        function toggleHoliday() {
+            const report = initReport(state.currentDate);
+            report.isHoliday = !report.isHoliday;
+            saveData();
+            render();
+        }
+
+        function addTask() {
+            initReport(state.currentDate).tasks.push({ 
+                id: Date.now().toString(), 
+                category: state.categories[0], 
+                customDesc: '', 
+                h: '0', 
+                m: '0', 
+                description: '',
+                wage: '',  
+                sales: ''  
+            });
+            saveData();
+            render();
+        }
+
+        function updateTask(id, field, value) {
+            const report = initReport(state.currentDate);
+            const task = report.tasks.find(t => t.id === id);
+            if (task) {
+                task[field] = value;
+                saveData();
+                if(['h', 'm', 'category', 'wage', 'sales'].includes(field)) render();
+            }
+        }
+
+        function updateTaskCustomDesc(id, value) {
+            updateTask(id, 'customDesc', value);
+        }
+
+        function updateTaskDesc(id, value) {
+            updateTask(id, 'description', value);
+        }
+
+        function updateNotes(value) {
+            const report = initReport(state.currentDate);
+            report.notes = value;
+            saveData();
+        }
+
+        function removeTask(id) {
+            const report = initReport(state.currentDate);
+            report.tasks = report.tasks.filter(t => t.id !== id);
+            saveData();
+            render();
+        }
+
+        function updateReport(field, value) {
+            initReport(state.currentDate)[field] = value;
+            saveData();
+            if(field === 'condition') render();
+        }
+
+        function showToast(msg) {
+            alert(msg);
+        }
+
+        function saveCurrentReport() {
+            saveData();
+            showToast('保存しました！');
+        }
+
+        function addCategory() {
+            const input = document.getElementById('new-cat-input');
+            const val = input.value.trim();
+            if (val && !state.categories.includes(val)) {
+                state.categories.push(val);
+                saveData();
+                render();
+            }
+            input.value = '';
+        }
+
+        function removeCategory(index) {
+            state.categories.splice(index, 1);
+            saveData();
+            render();
+        }
+
+        function render() {
+            const content = document.getElementById('app-content');
+            
+            if (state.activeTab === 'daily') {
+                const report = initReport(state.currentDate);
+                const totalMins = calcTotalMinutes(report.tasks);
+                const totalWage = calcTotalWage(report.tasks);
+                const totalSales = calcTotalSales(report.tasks);
+                const h = Math.floor(totalMins / 60);
+                const m = totalMins % 60;
+
+                const conditions = [
+                    {val: 0, e: '✨', label: '絶好調'},
+                    {val: 1, e: '😊', label: '普通'},
+                    {val: 2, e: '疲', label: '疲労'}
+                ];
+
+                let html = `
+                    <div class="space-y-4">
+                        <div class="flex gap-2">
+                            <input type="date" value="${state.currentDate}" onchange="changeDate(event)" class="flex-1 p-3 bg-white border-2 border-slate-900 rounded-xl font-black outline-none">
+                            <button onclick="toggleHoliday()" class="px-4 border-2 border-slate-900 rounded-xl font-black transition-colors ${report.isHoliday ? 'bg-red-500 text-white shadow-none translate-y-1' : 'bg-white text-slate-500 shadow-hard'}">
+                                ${report.isHoliday ? '休日中' : '休日にする'}
+                            </button>
+                        </div>
+                `;
+
+                if (report.isHoliday) {
+                    html += `
+                        <div class="bg-white p-8 rounded-xl border-2 border-slate-900 shadow-hard text-center holiday-pattern">
+                            <span class="text-4xl mb-2 block">☕</span>
+                            <h2 class="font-black text-xl text-slate-700">本日は休日です</h2>
+                            <p class="text-xs font-bold text-slate-500 mt-2">ゆっくり休んで英気を養いましょう</p>
+                        </div>
+                    `;
+                } else {
+                    html += `
+                        <!-- 合計サマリーパネル -->
+                        <div class="bg-indigo-600 text-white p-3 rounded-xl shadow-hard border-2 border-slate-900">
+                            <div class="grid grid-cols-3 text-center divide-x-2 divide-indigo-400/50">
+                                <div class="px-1">
+                                    <p class="text-[9px] font-black opacity-80 mb-0.5">合計時間</p>
+                                    <p class="text-lg font-black">${h}<span class="text-[10px] ml-0.5">h</span>${m}<span class="text-[10px] ml-0.5">m</span></p>
+                                </div>
+                                <div class="px-1">
+                                    <p class="text-[9px] font-black opacity-80 mb-0.5">日当合計</p>
+                                    <p class="text-lg font-black">¥${formatNumber(totalWage)}</p>
+                                </div>
+                                <div class="px-1">
+                                    <p class="text-[9px] font-black opacity-80 mb-0.5">売上合計</p>
+                                    <p class="text-lg font-black">¥${formatNumber(totalSales)}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="space-y-3">
+                            <div class="flex justify-between items-center">
+                                <h2 class="font-black text-lg">今日の業務</h2>
+                                <button onclick="addTask()" class="bg-slate-900 text-white px-4 py-2 rounded-xl border-2 border-slate-900 flex items-center gap-1 text-sm font-black active:scale-95 transition-transform">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>追加
+                                </button>
+                            </div>
+                    `;
+
+                    report.tasks.forEach(t => {
+                        let catOptions = state.categories.map(c => `<option value="${c}" ${t.category === c ? 'selected' : ''}>${c}</option>`).join('');
+                        html += `
+                            <div class="bg-white p-4 rounded-xl border-2 border-slate-900 shadow-hard relative">
+                                <button onclick="removeTask('${t.id}')" class="absolute top-2 right-2 bg-red-600 text-white p-1.5 rounded-lg border-2 border-slate-900 active:scale-95 transition-transform">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                                </button>
+                                <div class="pr-10">
+                                    <select onchange="updateTask('${t.id}', 'category', this.value)" class="w-full mb-3 p-2 font-bold border-2 border-slate-900 rounded-lg bg-slate-50 outline-none">
+                                        ${catOptions}
+                                    </select>
+                                </div>
+                                ${t.category === 'その他' ? `<input type="text" value="${t.customDesc || ''}" onchange="updateTaskCustomDesc('${t.id}', this.value)" placeholder="内容を詳しく" class="w-full mb-3 p-2 border-2 border-slate-900 rounded-lg font-bold outline-none">` : ''}
+                                
+                                <div class="flex gap-2 mb-3 font-black">
+                                    <div class="flex-1 flex items-center gap-1">
+                                        <input type="number" value="${t.h}" onchange="updateTask('${t.id}', 'h', this.value)" class="w-full p-2 border-2 border-slate-900 rounded-lg text-center outline-none">
+                                        <span class="text-sm">時</span>
+                                    </div>
+                                    <div class="flex-1 flex items-center gap-1">
+                                        <input type="number" value="${t.m}" onchange="updateTask('${t.id}', 'm', this.value)" class="w-full p-2 border-2 border-slate-900 rounded-lg text-center outline-none">
+                                        <span class="text-sm">分</span>
+                                    </div>
+                                </div>
+
+                                <!-- タスクごとの収支 -->
+                                <div class="flex gap-2 mb-3 bg-slate-50 p-2 rounded-lg border-2 border-slate-900">
+                                    <div class="flex-1">
+                                        <label class="text-[10px] font-black text-slate-500 block mb-0.5">日当(円)</label>
+                                        <input type="number" value="${t.wage || ''}" onchange="updateTask('${t.id}', 'wage', this.value)" class="w-full p-1.5 border-2 border-slate-300 focus:border-indigo-600 rounded-md text-right font-black outline-none bg-white text-sm" placeholder="0">
+                                    </div>
+                                    <div class="flex-1">
+                                        <label class="text-[10px] font-black text-slate-500 block mb-0.5">売上(円)</label>
+                                        <input type="number" value="${t.sales || ''}" onchange="updateTask('${t.id}', 'sales', this.value)" class="w-full p-1.5 border-2 border-slate-300 focus:border-indigo-600 rounded-md text-right font-black outline-none bg-white text-sm" placeholder="0">
+                                    </div>
+                                </div>
+
+                                <textarea onchange="updateTaskDesc('${t.id}', this.value)" placeholder="メモ（任意）" class="w-full p-2 border-2 border-slate-900 rounded-lg h-16 outline-none font-bold">${t.description}</textarea>
+                            </div>
+                        `;
+                    });
+                    html += `</div>`;
+                }
+
+                html += `
+                        <div class="bg-white p-4 rounded-xl border-2 border-slate-900 mt-4">
+                            <p class="text-sm font-black mb-3">コンディション</p>
+                            <div class="flex gap-2">
+                                ${conditions.map(c => `
+                                    <button onclick="updateReport('condition', ${c.val})" class="flex-1 p-2 rounded-xl border-2 flex flex-col items-center gap-1 ${report.condition === c.val ? 'bg-indigo-200 border-slate-900' : 'bg-slate-50 border-slate-900'} transition-colors">
+                                        <span class="text-2xl">${c.e}</span>
+                                        <span class="text-[10px] font-black">${c.label}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <textarea onchange="updateNotes(this.value)" placeholder="気づき・申し送り（任意）" class="w-full p-4 rounded-xl border-2 border-slate-900 h-24 font-bold outline-none text-sm">${report.notes}</textarea>
+                        <button onclick="saveCurrentReport()" class="w-full py-4 bg-indigo-600 text-white font-black text-lg rounded-xl border-2 border-slate-900 shadow-hard active:translate-y-1 active:shadow-none transition-all">保存する</button>
+                    </div>
+                `;
+                content.innerHTML = html;
+
+            } else if (state.activeTab === 'history') {
+                const sortedDates = Object.keys(state.reports).sort((a, b) => new Date(b) - new Date(a));
+                if (sortedDates.length === 0) {
+                    content.innerHTML = `<div class="text-center py-12 text-slate-500 font-bold">記録がありません</div>`;
+                    return;
+                }
+                let html = `<h2 class="font-black text-lg mb-4">履歴</h2><div class="space-y-3">`;
+                sortedDates.forEach(date => {
+                    const rep = state.reports[date];
+                    
+                    if (rep.isHoliday) {
+                        html += `
+                            <div onclick="state.currentDate='${date}'; setTab('daily');" class="bg-slate-100 p-4 rounded-xl border-2 border-slate-400 border-dashed flex justify-between items-center cursor-pointer">
+                                <div>
+                                    <p class="font-black text-lg text-slate-500">${date.replace(/-/g, '/')}</p>
+                                    <p class="text-xs font-bold text-slate-400 mt-1">休日 ☕</p>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        if(!rep.tasks) return;
+                        const tm = calcTotalMinutes(rep.tasks);
+                        const h = Math.floor(tm/60);
+                        const m = tm%60;
+                        const tWage = formatNumber(calcTotalWage(rep.tasks));
+                        const tSales = formatNumber(calcTotalSales(rep.tasks));
+
+                        html += `
+                            <div onclick="state.currentDate='${date}'; setTab('daily');" class="bg-white p-4 rounded-xl border-2 border-slate-900 shadow-hard flex justify-between items-center cursor-pointer active:translate-y-1 active:shadow-none transition-all">
+                                <div class="flex-1">
+                                    <p class="font-black text-lg">${date.replace(/-/g, '/')}</p>
+                                    <div class="flex flex-wrap gap-x-3 gap-y-1 mt-1 text-[10px] font-bold text-slate-600">
+                                        <span class="bg-slate-100 px-1.5 py-0.5 rounded">計 ${h}h${m}m</span>
+                                        <span class="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded">日当: ¥${tWage}</span>
+                                        <span class="bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded">売上: ¥${tSales}</span>
+                                    </div>
+                                </div>
+                                <div class="text-slate-400 shrink-0 ml-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                                </div>
+                            </div>
+                        `;
+                    }
+                });
+                html += `</div>`;
+                content.innerHTML = html;
+
+            } else if (state.activeTab === 'analytics') {
+                const currentMonth = state.currentDate.substring(0, 7);
+                const monthReps = Object.values(state.reports).filter(r => r.date.startsWith(currentMonth));
+                
+                let totalMins = 0;
+                let workDays = 0;
+                let holidayDays = 0;
+                let totalWage = 0;
+                let totalSales = 0;
+                let catData = {};
+
+                monthReps.forEach(r => {
+                    if (r.isHoliday) {
+                        holidayDays++;
+                    } else if(r.tasks && r.tasks.length > 0) {
+                        const m = calcTotalMinutes(r.tasks);
+                        if(m > 0 || r.tasks.length > 0) workDays++;
+                        totalMins += m;
+
+                        totalWage += calcTotalWage(r.tasks);
+                        totalSales += calcTotalSales(r.tasks);
+
+                        r.tasks.forEach(t => {
+                            const catName = t.category === 'その他' && t.customDesc ? t.customDesc : t.category;
+                            const taskMins = (parseInt(t.h)||0)*60 + (parseInt(t.m)||0);
+                            catData[catName] = (catData[catName] || 0) + taskMins;
+                        });
+                    }
+                });
+
+                const totalH = (totalMins / 60).toFixed(1);
+
+                let html = `
+                    <div class="space-y-6">
+                        <div class="bg-white p-4 rounded-xl border-2 border-slate-900 shadow-hard">
+                            <h3 class="font-black text-lg mb-4">${currentMonth.replace('-','年')}月 稼働サマリー</h3>
+                            <div class="grid grid-cols-3 gap-2 text-center">
+                                <div class="bg-slate-50 p-2 rounded-lg border-2 border-slate-900">
+                                    <p class="text-[9px] font-black text-slate-500 mb-1">総時間</p>
+                                    <p class="font-black text-indigo-600">${totalH}<span class="text-[10px] ml-0.5">h</span></p>
+                                </div>
+                                <div class="bg-slate-50 p-2 rounded-lg border-2 border-slate-900">
+                                    <p class="text-[9px] font-black text-slate-500 mb-1">稼働日</p>
+                                    <p class="font-black text-slate-800">${workDays}<span class="text-[10px] ml-0.5">日</span></p>
+                                </div>
+                                <div class="bg-slate-50 p-2 rounded-lg border-2 border-slate-900">
+                                    <p class="text-[9px] font-black text-slate-500 mb-1">休日</p>
+                                    <p class="font-black text-red-500">${holidayDays}<span class="text-[10px] ml-0.5">日</span></p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-4 rounded-xl border-2 border-slate-900 shadow-hard">
+                            <h3 class="font-black text-lg mb-4">収支サマリー</h3>
+                            <div class="grid grid-cols-2 gap-3 text-center">
+                                <div class="bg-emerald-50 p-3 rounded-lg border-2 border-slate-900">
+                                    <p class="text-[10px] font-black text-emerald-700 mb-1">合計日当</p>
+                                    <p class="font-black text-emerald-600 text-xl">¥${formatNumber(totalWage)}</p>
+                                </div>
+                                <div class="bg-amber-50 p-3 rounded-lg border-2 border-slate-900">
+                                    <p class="text-[10px] font-black text-amber-700 mb-1">合計売上</p>
+                                    <p class="font-black text-amber-600 text-xl">¥${formatNumber(totalSales)}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-4 rounded-xl border-2 border-slate-900 shadow-hard">
+                            <h3 class="font-black text-sm mb-4">業務別 投下時間 (時間)</h3>
+                            <canvas id="analyticsChart" width="400" height="300"></canvas>
+                        </div>
+                    </div>
+                `;
+                content.innerHTML = html;
+
+                setTimeout(() => {
+                    const ctx = document.getElementById('analyticsChart');
+                    if(ctx) {
+                        const labels = Object.keys(catData);
+                        const data = labels.map(l => (catData[l] / 60).toFixed(1));
+                        
+                        if(myChart) myChart.destroy();
+                        
+                        myChart = new Chart(ctx, {
+                            type: 'bar',
+                            data: {
+                                labels: labels,
+                                datasets: [{
+                                    label: '時間(h)',
+                                    data: data,
+                                    backgroundColor: '#4f46e5',
+                                    borderRadius: 4,
+                                    borderWidth: 2,
+                                    borderColor: '#0f172a'
+                                }]
+                            },
+                            options: {
+                                indexAxis: 'y',
+                                responsive: true,
+                                plugins: { legend: { display: false } },
+                                scales: { 
+                                    x: { beginAtZero: true, grid: { display: false }, ticks: { font: { weight: 'bold', family: 'sans-serif' } } },
+                                    y: { grid: { display: false }, ticks: { font: { weight: 'bold', family: 'sans-serif' } } }
+                                }
+                            }
+                        });
+                    }
+                }, 0);
+
+            } else if (state.activeTab === 'settings') {
+                let html = `
+                    <div class="space-y-4">
+                        <h2 class="font-black text-lg">業務項目設定</h2>
+                        <div class="flex gap-2">
+                            <input type="text" id="new-cat-input" class="flex-1 p-3 border-2 border-slate-900 rounded-xl font-bold outline-none text-sm" placeholder="新しい項目">
+                            <button onclick="addCategory()" class="px-5 py-3 bg-slate-900 text-white rounded-xl font-black text-sm border-2 border-slate-900 shadow-hard active:translate-y-1 active:shadow-none transition-all whitespace-nowrap">追加</button>
+                        </div>
+                        <div class="space-y-3 mt-4">
+                            ${state.categories.map((c, i) => `
+                                <div class="flex justify-between bg-white p-3 border-2 border-slate-900 rounded-xl items-center shadow-hard">
+                                    <span class="font-bold text-sm truncate pr-2">${c}</span>
+                                    <button onclick="removeCategory(${i})" class="bg-red-600 p-2 rounded-lg text-white border-2 border-slate-900 shrink-0"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg></button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+                content.innerHTML = html;
+            }
+        }
+
+        function exportCSV() {
+            let csv = '日付,休日フラグ,タスクID,業務種類,カスタム業務名,作業時間(時間),作業時間(分),業務詳細メモ,タスク日当,タスク売上,コンディション,気づき・申し送り\n';
+            Object.values(state.reports).forEach(report => {
+                const date = report.date || '';
+                const isHol = report.isHoliday ? 1 : 0;
+                const cond = report.condition !== undefined ? report.condition : 1;
+                const notes = `"${(report.notes || '').replace(/"/g, '""')}"`;
+                
+                if (report.isHoliday || !report.tasks || report.tasks.length === 0) {
+                    csv += `${date},${isHol},,,,,,,0,0,${cond},${notes}\n`;
+                } else {
+                    report.tasks.forEach(task => {
+                        const id = task.id || '';
+                        const cat = `"${(task.category || '').replace(/"/g, '""')}"`;
+                        const cCat = `"${(task.customDesc || '').replace(/"/g, '""')}"`;
+                        const h = task.h || 0;
+                        const m = task.m || 0;
+                        const desc = `"${(task.description || '').replace(/"/g, '""')}"`;
+                        const wage = task.wage || 0;
+                        const sales = task.sales || 0;
+                        csv += `${date},${isHol},${id},${cat},${cCat},${h},${m},${desc},${wage},${sales},${cond},${notes}\n`;
+                    });
+                }
+            });
+
+            const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
+            const blob = new Blob([bom, csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `日報データ_${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+        }
+
+        function parseCSV(text) {
+            let p='', row=[''], ret=[row], i=0, r=0, s=!0, l;
+            for (l of text) {
+                if ('"' === l) { if (s && l === p) row[i] += l; s = !s; }
+                else if (',' === l && s) l = row[++i] = '';
+                else if ('\n' === l && s) {
+                    if ('\r' === p) row[i] = row[i].slice(0, -1);
+                    row = ret[++r] = [l = '']; i = 0;
+                } else row[i] += l;
+                p = l;
+            }
+            return ret;
+        }
+
+        function importCSV(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const rows = parseCSV(e.target.result);
+                if (rows.length < 2) return;
+                
+                for (let i = 1; i < rows.length; i++) {
+                    const row = rows[i];
+                    if (!row[0] || !row[0].trim()) continue;
+                    
+                    const date = row[0].trim();
+                    let isHol = false, taskId, cat, cCat, h, m, desc, wage, sales, cond, notes;
+
+                    if (row.length >= 12) {
+                        isHol = row[1] == '1';
+                        taskId = row[2];
+                        cat = row[3];
+                        cCat = row[4];
+                        h = row[5];
+                        m = row[6];
+                        desc = row[7];
+                        wage = parseInt(row[8]) || 0;
+                        sales = parseInt(row[9]) || 0;
+                        cond = parseInt(row[10]) || 1;
+                        notes = row[11];
+                    } else {
+                        taskId = row[1];
+                        cat = row[2];
+                        cCat = row[3];
+                        h = row[4];
+                        m = row[5];
+                        desc = row[6];
+                        cond = parseInt(row[7]) || 1;
+                        notes = row[8];
+                        wage = parseInt(row[9]) || 0;
+                        sales = parseInt(row[10]) || 0;
+                    }
+                    
+                    initReport(date);
+                    state.reports[date].isHoliday = isHol;
+                    state.reports[date].condition = cond;
+                    state.reports[date].notes = notes;
+                    
+                    if (!isHol && taskId) {
+                        const existingTaskIndex = state.reports[date].tasks.findIndex(t => t.id === taskId);
+                        const newTask = { id: taskId, category: cat, customDesc: cCat, h: h, m: m, description: desc, wage: wage||'', sales: sales||'' };
+                        if (existingTaskIndex >= 0) {
+                            state.reports[date].tasks[existingTaskIndex] = newTask;
+                        } else {
+                            state.reports[date].tasks.push(newTask);
+                        }
+                    }
+                }
+                saveData();
+                render();
+                showToast('CSVを読み込みました！');
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        render();
+    </script>
+</body>
+</html>
